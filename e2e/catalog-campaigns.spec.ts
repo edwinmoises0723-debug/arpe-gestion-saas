@@ -17,6 +17,8 @@ const products: CatalogProduct[] = [
   { id: 'product-c', business_id: businessId, name: 'Ajuste personalizado', category: 'Servicios', description: '', unit_label: 'servicio', default_unit_price: 30, default_portions: null, default_flavor: '', default_filling: '', default_decoration: '', default_extras: '', is_active: true, image_path: null, is_public: true, public_price_mode: 'contact', public_sort_order: 3, created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
 ]
 
+const visualReviewEnabled = process.env.E2E_VISUAL_REVIEW === '1'
+
 async function mockCampaignBackend(page: Page) {
   const campaigns: Record<string, unknown>[] = []
   const links: Record<string, unknown>[] = []
@@ -148,6 +150,7 @@ async function mockCampaignBackend(page: Page) {
 }
 
 async function captureVisual(page: Page, testInfo: TestInfo, filename: string, scrollTarget?: string) {
+  if (!visualReviewEnabled) return
   if (scrollTarget) await page.locator(scrollTarget).scrollIntoViewIfNeeded()
   else await page.evaluate(() => window.scrollTo(0, 0))
   if (scrollTarget === '.campaign-wizard-actions') await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
@@ -157,17 +160,16 @@ async function captureVisual(page: Page, testInfo: TestInfo, filename: string, s
 }
 
 async function openPromotions(page: Page) {
-  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.goto('/catalogo?vista=promociones', { waitUntil: 'domcontentloaded' })
   await page.getByLabel('Correo electrónico').fill(user.email)
   await page.getByLabel('Contraseña', { exact: true }).fill('Example-password-123')
   const signedIn = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/auth/v1/token') && response.ok())
   await page.getByRole('button', { name: 'Entrar a mi negocio' }).click()
   await signedIn
-  await expect(page.locator('.header-business strong')).toHaveText('Retail Prueba')
-  await page.goto('/catalogo?vista=promociones', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: 'Catálogo', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Nueva promoción' })).toBeEnabled()
   await expect(page.getByRole('heading', { name: 'Promociones', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Nueva promoción' })).toBeEnabled()
+  await expect(page.locator('.header-business strong')).toHaveText('Retail Prueba')
 }
 
 test('promotion wizard previews and saves a percentage offer as an inactive draft', async ({ page }, testInfo) => {
@@ -281,7 +283,8 @@ test('shows a friendly message when atomic publication is rejected by no-stackin
 test('shows a friendly message when an active promotion blocks a product price-mode change', async ({ page }) => {
   const backend = await mockCampaignBackend(page)
   await openPromotions(page)
-  await page.goto('/catalogo', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('link', { name: 'Productos', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Catálogo', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Editar' }).first().click()
   await page.getByLabel('Cómo mostrar el precio').selectOption('contact')
   backend.rejectNextProductUpdate()
@@ -363,8 +366,8 @@ test('campaign lifecycle duplicates, archives, restores and safely deletes from 
   await openPromotions(page)
   await expect(page.getByRole('heading', { name: 'Campaña de prueba', exact: true })).toBeVisible()
 
-  const sourceMenu = page.locator('.campaign-more-options > summary[aria-label="Más opciones para Campaña de prueba"]')
-  await sourceMenu.click()
+  const sourceMenuSelector = '.campaign-more-options > summary[aria-label="Más opciones para Campaña de prueba"]'
+  await page.locator(sourceMenuSelector).click()
   await page.getByRole('button', { name: 'Duplicar campaña' }).click()
   await expect(page.getByRole('heading', { name: 'Copia de Campaña de prueba' })).toBeVisible()
   expect(backend.campaigns).toHaveLength(2)
@@ -373,10 +376,16 @@ test('campaign lifecycle duplicates, archives, restores and safely deletes from 
     expect.objectContaining({ product_id: 'product-a', business_id: businessId }),
   ])
 
-  await sourceMenu.click()
+  await page.locator(sourceMenuSelector).click()
+  const sourceOptions = page.locator('.campaign-more-options[open]').filter({
+    has: page.locator('summary[aria-label="Más opciones para Campaña de prueba"]'),
+  })
+  const archiveButton = sourceOptions.getByRole('button', { name: 'Archivar', exact: true })
   const archiveResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rpc/ejnexa_archive_catalog_campaign'))
-  await expect(page.getByRole('button', { name: 'Archivar', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Archivar', exact: true }).click()
+  await expect(archiveButton).toBeVisible()
+  await expect(archiveButton).toBeEnabled()
+  await archiveButton.scrollIntoViewIfNeeded()
+  await archiveButton.click()
   await archiveResponse
   await expect(page.getByText('La campaña quedó archivada.', { exact: true })).toBeVisible()
   await expect(page.locator('.campaign-loading-state')).toBeHidden()
@@ -393,10 +402,16 @@ test('campaign lifecycle duplicates, archives, restores and safely deletes from 
   await expect(page.getByText('Inactiva', { exact: true }).first()).toBeVisible()
   expect(backend.campaigns[0]).toMatchObject({ active: false, archived_at: null })
 
-  await sourceMenu.click()
+  await page.locator(sourceMenuSelector).click()
+  const restoredSourceOptions = page.locator('.campaign-more-options[open]').filter({
+    has: page.locator('summary[aria-label="Más opciones para Campaña de prueba"]'),
+  })
+  const rearchiveButton = restoredSourceOptions.getByRole('button', { name: 'Archivar', exact: true })
   const rearchiveResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/rpc/ejnexa_archive_catalog_campaign'))
-  await expect(page.getByRole('button', { name: 'Archivar', exact: true })).toBeEnabled()
-  await page.getByRole('button', { name: 'Archivar', exact: true }).click()
+  await expect(rearchiveButton).toBeVisible()
+  await expect(rearchiveButton).toBeEnabled()
+  await rearchiveButton.scrollIntoViewIfNeeded()
+  await rearchiveButton.click()
   await rearchiveResponse
   await expect(page.getByText('La campaña quedó archivada.', { exact: true })).toBeVisible()
   await expect(page.locator('.campaign-loading-state')).toBeHidden()
@@ -429,8 +444,40 @@ test('campaign lifecycle tabs, menu and delete dialog fit all target widths', as
     const menu = page.locator('.campaign-more-options > summary[aria-label="Más opciones para Campaña de prueba"]')
     await expect(menu).toBeVisible()
     await menu.click()
-    await expect(page.getByRole('button', { name: 'Duplicar campaña' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Archivar', exact: true })).toBeVisible()
+    const openOptions = page.locator('.campaign-more-options[open]').filter({
+      has: page.locator('summary[aria-label="Más opciones para Campaña de prueba"]'),
+    })
+    const menuPanel = openOptions.locator('.campaign-more-menu')
+    const duplicateButton = openOptions.getByRole('button', { name: 'Duplicar campaña' })
+    const archiveButton = openOptions.getByRole('button', { name: 'Archivar', exact: true })
+    await expect(duplicateButton).toBeVisible()
+    await expect(duplicateButton).toBeEnabled()
+    await expect(archiveButton).toBeVisible()
+    await expect(archiveButton).toBeEnabled()
+
+    const menuBounds = await menuPanel.boundingBox()
+    if (!menuBounds) throw new Error(`Campaign menu is missing at ${width}px.`)
+    expect(menuBounds.x, `menu left edge at ${width}px`).toBeGreaterThanOrEqual(0)
+    expect(menuBounds.x + menuBounds.width, `menu right edge at ${width}px`).toBeLessThanOrEqual(width + 1)
+    expect(menuBounds.y, `menu top edge at ${width}px`).toBeGreaterThanOrEqual(0)
+    expect(menuBounds.y + menuBounds.height, `menu bottom edge at ${width}px`).toBeLessThanOrEqual(900)
+    if (width <= 899) {
+      const bottomNavigation = await page.locator('.bottom-nav').boundingBox()
+      if (bottomNavigation) expect(menuBounds.y + menuBounds.height, `menu overlaps bottom navigation at ${width}px`).toBeLessThanOrEqual(bottomNavigation.y)
+    } else {
+      const summaryBounds = await menu.boundingBox()
+      if (!summaryBounds) throw new Error('Campaign menu trigger is missing at desktop width.')
+      expect(menuBounds.y, 'desktop menu should open below its trigger').toBeGreaterThanOrEqual(summaryBounds.y + summaryBounds.height)
+    }
+
+    for (const action of [duplicateButton, archiveButton]) {
+      const isHitTarget = await action.evaluate(element => {
+        const bounds = element.getBoundingClientRect()
+        const target = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2)
+        return target === element || (target !== null && element.contains(target))
+      })
+      expect(isHitTarget, `menu action is not the hit target at ${width}px`).toBe(true)
+    }
     await menu.click()
     await page.getByRole('tab', { name: 'Archivadas' }).click()
     const deleteButton = page.getByRole('button', { name: 'Eliminar campaña Campaña archivada' })
