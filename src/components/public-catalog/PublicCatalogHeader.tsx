@@ -19,7 +19,7 @@ export function PublicCatalogHeader({ profile, requestCount, onRequestClick }: {
           fallback={<span aria-hidden="true">{initials || <Image size={20} />}</span>}
         />
         <div className="public-header-copy">
-          <h1>{profile.name}</h1>
+          <h1 title={profile.name}>{profile.name}</h1>
           {profile.slogan.trim() && <p>{profile.slogan}</p>}
         </div>
       </div>

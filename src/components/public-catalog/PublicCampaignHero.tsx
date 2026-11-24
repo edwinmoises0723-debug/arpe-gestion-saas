@@ -50,6 +50,7 @@ export function PublicCampaignHero({ campaigns, profile, currency, onViewCampaig
     <div className="public-campaign-track" ref={trackRef} onScroll={handleScroll}>
       {featured.map((campaign, index) => {
         const product = campaign.products[0]
+        const price = getPublicProductPricePresentation(product, currency)
         return <article
           className="public-campaign-slide"
           key={campaign.id}
@@ -73,12 +74,16 @@ export function PublicCampaignHero({ campaigns, profile, currency, onViewCampaig
             <button type="button" className="public-hero-cta" onClick={() => onViewCampaign(campaign.id)}>
               Ver oferta <ArrowRight size={16} aria-hidden="true" />
             </button>
-            <span className="public-campaign-product-hint">{campaign.products.length === 1 ? product.name : `${campaign.products.length} productos seleccionados`}</span>
+            {campaign.products.length === 1
+              ? <span className="public-campaign-mobile-price"><span>{product.name}</span>{price.previousText && <del>{price.previousText}</del>}<strong>{price.currentText}</strong>{price.offerNote === 'Compra 1 y recibe 2' && <small>{price.offerNote}</small>}</span>
+              : <span className="public-campaign-product-hint">{campaign.products.length} productos seleccionados</span>}
           </div>
-        {product && <div className="public-hero-product-price" aria-label={`Precio de ${product.name}`}>
+          <div className="public-hero-product-price" aria-label={`Precio de ${product.name}`}>
             <span>{product.name}</span>
-          <strong>{getPublicProductPricePresentation(product, currency).currentText}</strong>
-          </div>}
+            {price.previousText && <del>{price.previousText}</del>}
+            <strong>{price.currentText}</strong>
+            {price.offerNote === 'Compra 1 y recibe 2' && <small>{price.offerNote}</small>}
+          </div>
         </article>
       })}
     </div>

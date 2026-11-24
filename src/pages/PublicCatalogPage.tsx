@@ -131,7 +131,7 @@ export function PublicCatalogPage() {
   const visibleCampaign = campaignGroups.find(campaign => campaign.id === campaignFilter)
   const showCampaignSections = !search.trim() && !category && !campaignFilter
 
-  return <div className="public-catalog">
+  return <div className={`public-catalog${requestItems.length ? ' has-request' : ''}`}>
     <a className="public-skip-link" href="#public-products">Saltar al catálogo</a>
     <PublicCatalogHeader profile={state.profile} requestCount={requestItems.length} onRequestClick={() => setRequestOpenSlug(slug)} />
     <PublicCampaignHero campaigns={campaignGroups} profile={state.profile} currency={currencySymbol} onViewCampaign={viewCampaign} />

@@ -85,9 +85,21 @@ test('public catalog is available without login and supports discovery, detail, 
   expect(consoleErrors).toEqual([])
   expect(pageErrors).toEqual([])
 
-  await page.getByRole('button', { name: 'Compartir', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Enlace del catálogo copiado.')
+  const publicSharing = page.getByRole('region', { name: 'Compartir catálogo' })
+  await expect(publicSharing.getByRole('link', { name: 'Ver catálogo' })).toHaveCount(0)
+  await expect(publicSharing.getByRole('button', { name: 'Consultar por WhatsApp' })).toBeVisible()
+  await expect(publicSharing.getByRole('button', { name: 'Copiar enlace' })).toHaveCount(0)
+  await publicSharing.getByRole('button', { name: 'Compartir catálogo' }).click()
+  const shareSheet = page.getByRole('dialog', { name: 'Compartir catálogo' })
+  await expect(shareSheet).toBeVisible()
+  await shareSheet.getByRole('button', { name: 'Compartir con otra aplicación' }).click()
+  await expect(shareSheet.getByRole('status')).toContainText('Enlace del catálogo copiado.')
   await expect.poll(() => page.evaluate(() => (window as Window & { __catalogCopied?: string }).__catalogCopied)).toBe(`${origin}/catalogo/arpe-dulce-encanto`)
+  await shareSheet.getByRole('button', { name: 'Copiar enlace' }).click()
+  await expect(shareSheet.getByRole('status')).toContainText('Enlace copiado.')
+  await page.keyboard.press('Escape')
+  await expect(shareSheet).not.toBeVisible()
+  await expect(publicSharing.getByRole('button', { name: 'Compartir catálogo' })).toBeFocused()
   let whatsappTarget = ''
   await page.context().route('https://wa.me/**', async route => { whatsappTarget = route.request().url(); await route.fulfill({ status: 200, contentType: 'text/html', body: '<title>intercepted WhatsApp</title>' }) })
   const whatsappPopupPromise = page.waitForEvent('popup')
@@ -97,7 +109,8 @@ test('public catalog is available without login and supports discovery, detail, 
   await expect.poll(() => decodeURIComponent(whatsappTarget)).toContain('vi su catálogo de ARPE Dulce Encanto')
   await whatsappPopup.close()
 
-  await page.getByRole('button', { name: 'Código QR' }).click()
+  await publicSharing.getByRole('button', { name: 'Compartir catálogo' }).click()
+  await shareSheet.getByRole('button', { name: 'Código QR' }).click()
   const qrDialog = page.getByRole('dialog', { name: 'Código QR del catálogo' })
   await expect(qrDialog).toBeVisible()
   await expect(qrDialog.getByRole('img', { name: /Código QR para abrir/ })).toBeVisible()
@@ -106,9 +119,11 @@ test('public catalog is available without login and supports discovery, detail, 
   await qrDialog.getByRole('button', { name: 'Descargar QR' }).click()
   expect((await qrDownloadPromise).suggestedFilename()).toBe('catalogo-arpe-dulce-encanto-qr.png')
   await qrDialog.getByRole('button', { name: 'Cerrar', exact: true }).click()
+  await expect(publicSharing.getByRole('button', { name: 'Compartir catálogo' })).toBeFocused()
 
+  await publicSharing.getByRole('button', { name: 'Compartir catálogo' }).click()
   const pdfDownloadPromise = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Descargar PDF' }).click()
+  await shareSheet.getByRole('button', { name: 'Descargar PDF' }).click()
   const pdfDownload = await pdfDownloadPromise
   expect(pdfDownload.suggestedFilename()).toBe('catalogo-arpe-dulce-encanto.pdf')
   const pdfBytes = await readFile(await pdfDownload.path() ?? '')
@@ -208,6 +223,74 @@ test('public catalog presents server-resolved campaign types and filters from th
   await expect(dialog).toContainText('Compra 1 y recibe 2')
   await expect(dialog.locator('del')).toHaveCount(0)
   await page.keyboard.press('Escape')
+})
+
+test('premium public catalog keeps promotions, long business name and sharing usable at target widths', async ({ page }) => {
+  const longName = 'Panadería y Repostería Artesanal La Dulce Tradición'
+  const polishedProducts = campaignProducts.map((product): PublicCatalogProduct => {
+    if (product.id === 'offer-one') return { ...product, name: 'Pastel de Chocolate', category: 'Pasteles', default_unit_price: 300, base_price: 400, promotional_price: 300, promotion_badge: '25% OFF', campaign_name: 'Fin de semana dulce' }
+    if (product.id === 'offer-three') return { ...product, name: 'Tres Leches', campaign_name: 'Doble antojo', campaign_featured: true, promotion_badge: '2x1' }
+    if (product.id === 'offer-four') return { ...product, name: 'Colección especial', campaign_name: 'Colección especial', promotion_badge: 'Nuevo', public_price_mode: 'contact', default_unit_price: null }
+    return product
+  })
+  await mockPublicCatalogBackend(page, () => polishedProducts, undefined, { name: longName, whatsapp: 'número inválido' })
+  await gotoPublicCatalog(page, 'catalogo-premium')
+
+  const hero = page.getByRole('region', { name: 'Campañas destacadas' })
+  await expect(hero.locator('.public-campaign-slide').first()).toContainText('Fin de semana dulce')
+  await expect(hero.locator('.public-campaign-slide').first()).toContainText('25% OFF')
+  await expect(hero.locator('.public-campaign-slide').first().locator('del')).toContainText('C$400')
+  await expect(hero.locator('.public-campaign-slide').first()).toContainText('C$300')
+  await hero.getByRole('button', { name: 'Ver campaña 3: Doble antojo' }).click()
+  await expect(hero.locator('.public-campaign-slide').nth(2)).toContainText('Compra 1 y recibe 2')
+  await expect(page.getByRole('region', { name: 'Ofertas para ti' })).toContainText('2x1')
+  const showcase = page.getByRole('region', { name: 'Novedades y destacados' })
+  await expect(showcase).toContainText('Colección especial')
+  await expect(showcase).toContainText('Precio pendiente')
+  await expect(showcase).not.toContainText('OFF')
+  const pastel = page.getByRole('button', { name: 'Ver detalle de Pastel de Chocolate' })
+  await expect(pastel.locator('del')).toContainText('C$400')
+  await expect(pastel).toContainText('C$300')
+  await pastel.click()
+  const detail = page.getByRole('dialog', { name: 'Pastel de Chocolate' })
+  await expect(detail).toContainText('25% OFF')
+  await expect(detail).toContainText('C$300')
+  await page.keyboard.press('Escape')
+  await expect(detail).not.toBeVisible()
+  await page.getByRole('button', { name: 'Agregar Pastel de Chocolate a solicitud' }).click()
+
+  const publicSharing = page.getByRole('region', { name: 'Compartir catálogo' })
+  await expect(publicSharing.getByRole('button', { name: 'Consultar por WhatsApp' })).toHaveCount(0)
+  await expect(publicSharing.getByRole('button', { name: 'Compartir catálogo' })).toBeVisible()
+  await expect(publicSharing.getByRole('link', { name: 'Ver catálogo' })).toHaveCount(0)
+  await expect(publicSharing.getByRole('button', { name: 'Código QR' })).toHaveCount(0)
+  for (const width of [320, 360, 390, 400, 768, 884, 1440]) {
+    await page.setViewportSize({ width, height: width < 500 ? 844 : 1000 })
+    const layout = await page.evaluate(() => {
+      const name = document.querySelector('.public-header-copy h1') as HTMLElement
+      const request = document.querySelector('.public-request-header-button') as HTMLElement
+      return { viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth, nameRight: name.getBoundingClientRect().right, requestLeft: request.getBoundingClientRect().left, requestRight: request.getBoundingClientRect().right, sloganVisible: !!document.querySelector('.public-header-copy p') && getComputedStyle(document.querySelector('.public-header-copy p')!).display !== 'none' }
+    })
+    expect(layout.content, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(layout.viewport)
+    expect(layout.nameRight, `header overlap at ${width}px`).toBeLessThanOrEqual(layout.requestLeft + 1)
+    expect(layout.requestRight, `request button beyond ${width}px`).toBeLessThanOrEqual(layout.viewport)
+    if (width < 560) expect(layout.sloganVisible).toBe(false)
+    await expect(page.locator('.public-header-copy h1')).toHaveAttribute('title', longName)
+    await expect(page.locator('.public-request-header-button')).toBeVisible()
+    await publicSharing.getByRole('button', { name: 'Compartir catálogo' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Compartir catálogo' })
+    await expect(sheet).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Copiar enlace' })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Código QR' })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Descargar PDF' })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Compartir PDF' })).toBeVisible()
+    const sheetBounds = await sheet.boundingBox()
+    expect(sheetBounds?.x).toBeGreaterThanOrEqual(0)
+    expect((sheetBounds?.x ?? 0) + (sheetBounds?.width ?? 0)).toBeLessThanOrEqual(width + 1)
+    await page.keyboard.press('Escape')
+    await expect(sheet).not.toBeVisible()
+    await expect(publicSharing.getByRole('button', { name: 'Compartir catálogo' })).toBeFocused()
+  }
 })
 
 test('public catalog without campaigns has no empty promotion sections', async ({ page }) => {
@@ -591,6 +674,7 @@ async function mockPublicCatalogBackend(
   page: Page,
   getProducts: (slug: string) => PublicCatalogProduct[],
   submit?: (route: Route, payload: Record<string, unknown>) => Promise<void>,
+  profileOverride: Partial<PublicCatalogProfile> = {},
 ) {
   await page.route('**/*.supabase.co/**', async route => {
     const request = route.request()
@@ -606,7 +690,7 @@ async function mockPublicCatalogBackend(
     const payload = request.postDataJSON() as Record<string, unknown>
     const slug = typeof payload.p_slug === 'string' ? payload.p_slug : ''
     if (url.pathname.endsWith('/ejnexa_get_public_catalog_profile')) {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ ...profile, catalog_slug: slug }]) })
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ ...profile, ...profileOverride, catalog_slug: slug }]) })
       return
     }
     if (url.pathname.endsWith('/ejnexa_submit_catalog_request')) {
