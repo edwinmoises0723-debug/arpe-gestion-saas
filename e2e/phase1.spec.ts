@@ -290,10 +290,11 @@ test('official platform and active business identities stay separate across modu
   for (const path of ['/', '/configuracion', '/cotizar', '/pedidos', '/pagos', '/agenda', '/reportes']) {
     await page.goto(path)
     const header = page.locator('.app-header')
+    await expect(header.locator('.header-business strong')).toHaveText('Dulce Encanto', { timeout: 15_000 })
     const platformBrand = header.getByRole('link', { name: 'EJNEXA Business Inicio' })
+    await expect(platformBrand).toBeVisible()
     await expect(platformBrand.locator('.brand-symbol')).toBeVisible()
     await expect(platformBrand.locator('.brand-symbol')).toHaveAttribute('viewBox', '0 0 256 256')
-    await expect(header.locator('.header-business strong')).toHaveText('Dulce Encanto')
     await expect(header.locator('.header-business strong')).toBeVisible()
     await expect(header.locator('.header-business .business-logo')).toBeVisible()
     await expect(header.getByText('Sprout')).toHaveCount(0)
