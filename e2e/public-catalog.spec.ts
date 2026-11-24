@@ -239,7 +239,7 @@ test('premium public catalog keeps promotions, long business name and sharing us
   const hero = page.getByRole('region', { name: 'Campañas destacadas' })
   await expect(hero.locator('.public-campaign-slide').first()).toContainText('Fin de semana dulce')
   await expect(hero.locator('.public-campaign-slide').first()).toContainText('25% OFF')
-  await expect(hero.locator('.public-campaign-slide').first().locator('del')).toContainText('C$400')
+  await expect(hero.locator('.public-campaign-slide').first().locator('.public-hero-product-price del')).toContainText('C$400')
   await expect(hero.locator('.public-campaign-slide').first()).toContainText('C$300')
   await hero.getByRole('button', { name: 'Ver campaña 3: Doble antojo' }).click()
   await expect(hero.locator('.public-campaign-slide').nth(2)).toContainText('Compra 1 y recibe 2')
