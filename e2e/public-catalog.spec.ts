@@ -398,6 +398,70 @@ test('public catalog visual QA covers neutral, campaign, detail and request stat
   }
 })
 
+test('single-offer catalog keeps mobile request clearance and balanced cards at target widths', async ({ page }) => {
+  await mockPublicCatalogBackend(page, () => [{ ...campaignProducts[0], image_path: null }])
+  await gotoPublicCatalog(page, 'single-offer-visual')
+  await page.getByRole('button', { name: 'Agregar Bolso urbano a solicitud' }).click()
+
+  for (const width of [320, 360, 390, 400, 768, 884, 1440]) {
+    await page.setViewportSize({ width, height: width < 500 ? 844 : 1000 })
+    const layout = await page.evaluate((viewportWidth: number) => {
+      const campaign = document.querySelector('.public-campaign-card')!.getBoundingClientRect()
+      const campaignSection = document.querySelector('.public-campaign-section')!.getBoundingClientRect()
+      const product = document.querySelector('.public-product-card')!.getBoundingClientRect()
+      const productSection = document.querySelector('.public-catalog-products')!.getBoundingClientRect()
+      const placeholder = document.querySelector('.public-product-image')!.getBoundingClientRect()
+      const icon = document.querySelector('.public-product-image svg')!.getBoundingClientRect()
+      const slide = document.querySelector('.public-campaign-slide')!.getBoundingClientRect()
+      const title = document.querySelector('.public-campaign-copy h2')!.getBoundingClientRect()
+      const heroAction = document.querySelector('.public-hero-cta')!.getBoundingClientRect()
+      const heroPrice = document.querySelector(viewportWidth < 560 ? '.public-campaign-mobile-price' : '.public-hero-product-price')!.getBoundingClientRect()
+      return {
+        viewport: document.documentElement.clientWidth,
+        content: document.documentElement.scrollWidth,
+        campaignWidth: campaign.width,
+        campaignBalance: Math.abs(campaign.left - campaignSection.left - (campaignSection.right - campaign.right)),
+        productWidth: product.width,
+        productBalance: Math.abs(product.left - productSection.left - (productSection.right - product.right)),
+        imageRatio: placeholder.width / placeholder.height,
+        iconCentered: Math.abs((placeholder.left + placeholder.right - icon.left - icon.right) / 2) < 1 && Math.abs((placeholder.top + placeholder.bottom - icon.top - icon.bottom) / 2) < 1,
+        heroFits: title.left >= slide.left && title.right <= slide.right && heroAction.bottom <= slide.bottom && heroPrice.bottom <= slide.bottom,
+      }
+    }, width)
+    expect(layout.content, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(layout.viewport)
+    expect(layout.imageRatio, `product placeholder ratio at ${width}px`).toBeCloseTo(4 / 3, 1)
+    expect(layout.iconCentered, `product placeholder icon at ${width}px`).toBe(true)
+    expect(layout.heroFits, `hero copy at ${width}px`).toBe(true)
+    await expect(page.locator('.public-product-image img')).toHaveCount(0)
+    await expect(page.locator('.public-campaign-image img')).toHaveCount(1)
+
+    if (width < 600) {
+      const floating = page.locator('.catalog-request-floating')
+      await expect(floating).toBeVisible()
+      for (const selector of ['.public-campaign-card', '.public-product-card']) {
+        await page.locator(selector).evaluate(element => element.scrollIntoView({ block: 'end' }))
+        const clearance = await page.evaluate(target => ({
+          contentBottom: document.querySelector(target)!.getBoundingClientRect().bottom,
+          floatingTop: document.querySelector('.catalog-request-floating')!.getBoundingClientRect().top,
+        }), selector)
+        expect(clearance.contentBottom, `${selector} behind Mi solicitud at ${width}px`).toBeLessThanOrEqual(clearance.floatingTop - 8)
+      }
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      const footerClearance = await page.evaluate(() => ({
+        footerBottom: document.querySelector('.public-footer small')!.getBoundingClientRect().bottom,
+        floatingTop: document.querySelector('.catalog-request-floating')!.getBoundingClientRect().top,
+      }))
+      expect(footerClearance.footerBottom, `footer behind Mi solicitud at ${width}px`).toBeLessThanOrEqual(footerClearance.floatingTop - 12)
+    } else {
+      await expect(page.locator('.catalog-request-floating')).toBeHidden()
+      expect(layout.campaignWidth, `single campaign width at ${width}px`).toBeLessThanOrEqual(720)
+      expect(layout.productWidth, `single product width at ${width}px`).toBeLessThanOrEqual(380)
+      expect(layout.campaignBalance, `single campaign alignment at ${width}px`).toBeLessThanOrEqual(2)
+      expect(layout.productBalance, `single product alignment at ${width}px`).toBeLessThanOrEqual(2)
+    }
+  }
+})
+
 test('public catalog persists a request once and keeps sharing attached to its receipt', async ({ page }, testInfo) => {
   const directTableRequests: string[] = []
   const submissionPayloads: Record<string, unknown>[] = []
