@@ -192,7 +192,7 @@ export function buildCampaignSaveRpcArgs(values: CatalogCampaignInput, campaignI
 }
 
 export function campaignErrorMessage(error: unknown) {
-  const record = typeof error === 'object' && error !== null ? error as { message?: unknown; code?: unknown } : null
+  const record = typeof error === 'object' && error !== null ? error as { message?: unknown; code?: unknown; name?: unknown } : null
   const message = typeof record?.message === 'string' ? record.message : error instanceof Error ? error.message : ''
   if (/EJNEXA_CAMPAIGN_HAS_HISTORY/.test(message)) return 'Esta campaña forma parte del historial del negocio. No puede eliminarse definitivamente porque fue utilizada en solicitudes anteriores. Puedes mantenerla archivada; ya no aparecerá entre tus promociones activas.'
   if (/EJNEXA_CAMPAIGN_ARCHIVED_RESTORE_FIRST/.test(message)) return 'Restaura la campaña antes de publicarla.'
@@ -204,6 +204,9 @@ export function campaignErrorMessage(error: unknown) {
   if (/special price cannot exceed the usual price/i.test(message)) return 'El precio especial no puede superar el precio habitual de los productos seleccionados.'
   if (record?.code === '23514') return 'No pudimos guardar la promoción. Revisa sus productos, fechas y valores.'
   if (/fetch|network|offline/i.test(message)) return 'No pudimos conectar. Revisa tu conexión e inténtalo de nuevo.'
+  if (['PGRST202', 'PGRST205', '42P01', '42883'].includes(String(record?.code)) || /could not find the function|relation .+ does not exist/i.test(message)) return 'Las promociones no están disponibles en este momento. Inténtalo más tarde.'
+  if (record?.code === '42501' || /permission denied|row.level security/i.test(message)) return 'No tienes permiso para completar esta acción en este negocio. Verifica tu acceso e inténtalo de nuevo.'
+  if (record?.name === 'StorageApiError' || /storage|bucket|upload/i.test(message)) return 'No pudimos guardar la imagen de la promoción. Inténtalo de nuevo.'
   return 'No pudimos completar esta acción. Revisa la información e inténtalo de nuevo.'
 }
 

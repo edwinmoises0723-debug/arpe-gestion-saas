@@ -84,6 +84,16 @@ describe('campaign offers and previews', () => {
     expect(campaignErrorMessage({ code: '23503', message: 'EJNEXA_CAMPAIGN_HAS_HISTORY' })).toContain('No puede eliminarse definitivamente')
     expect(campaignErrorMessage({ code: '23514', message: 'EJNEXA_CAMPAIGN_ARCHIVED_RESTORE_FIRST' })).toBe('Restaura la campaña antes de publicarla.')
   })
+
+  it('explains unavailable services, permissions, network and image errors without exposing technical details', () => {
+    expect(campaignErrorMessage({ code: 'PGRST202', message: 'Could not find the function public.ejnexa_save_catalog_campaign' })).toBe('Las promociones no están disponibles en este momento. Inténtalo más tarde.')
+    expect(campaignErrorMessage({ code: '42P01', message: 'relation ejnexa_catalog_campaigns does not exist' })).toBe('Las promociones no están disponibles en este momento. Inténtalo más tarde.')
+    expect(campaignErrorMessage({ code: '42501', message: 'permission denied for table ejnexa_catalog_campaigns' })).toBe('No tienes permiso para completar esta acción en este negocio. Verifica tu acceso e inténtalo de nuevo.')
+    expect(campaignErrorMessage(new Error('Failed to fetch'))).toBe('No pudimos conectar. Revisa tu conexión e inténtalo de nuevo.')
+    expect(campaignErrorMessage({ name: 'StorageApiError', message: 'The resource already exists' })).toBe('No pudimos guardar la imagen de la promoción. Inténtalo de nuevo.')
+    expect(campaignErrorMessage({ code: 'PGRST999', message: 'private database detail' })).toBe('No pudimos completar esta acción. Revisa la información e inténtalo de nuevo.')
+    expect(campaignErrorMessage({ code: '23514', message: 'EJNEXA_CAMPAIGN_PRODUCT_PRICE_INVARIANT' })).toContain('ya no cumple las condiciones')
+  })
 })
 
 function emptyCampaignDraft() {
