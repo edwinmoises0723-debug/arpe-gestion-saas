@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogRequest, CatalogRequestItem } from './database.types'
-import { filterCatalogRequests, formatCatalogRequestDate, isCatalogRequestQuotePreparation, pendingCatalogRequestPriceNames, prepareCatalogRequestQuote } from './catalog-requests'
+import { catalogRequestOfferNote, filterCatalogRequests, formatCatalogRequestDate, isCatalogRequestQuotePreparation, pendingCatalogRequestPriceNames, prepareCatalogRequestQuote } from './catalog-requests'
 
 const request = (overrides: Partial<CatalogRequest> = {}): CatalogRequest => ({
   id: 'request-a', business_id: 'business-a', request_number: 'SOL-2026-0001', client_request_key: 'key-a',
@@ -20,6 +20,16 @@ const item = (overrides: Partial<CatalogRequestItem> = {}): CatalogRequestItem =
 })
 
 describe('solicitudes internas del catálogo', () => {
+  it('describe cada tipo de oferta desde su snapshot sin convertir 2x1 en descuento monetario', () => {
+    expect(catalogRequestOfferNote(item({ promotion_type_snapshot: 'percentage' }))).toBe('Oferta aplicada')
+    expect(catalogRequestOfferNote(item({ promotion_type_snapshot: 'fixed_discount' }))).toBe('Descuento aplicado')
+    expect(catalogRequestOfferNote(item({ promotion_type_snapshot: 'fixed_price' }))).toBe('Precio especial')
+    expect(catalogRequestOfferNote(item({ promotion_type_snapshot: 'two_for_one' }))).toBe('Compra 1 y recibe 2')
+    expect(catalogRequestOfferNote(item({ promotion_type_snapshot: 'combo' }))).toBe('Combo')
+    expect(catalogRequestOfferNote(item({ campaign_kind_snapshot: 'showcase' }))).toBe('Producto destacado')
+    expect(catalogRequestOfferNote(item())).toBeNull()
+  })
+
   it('busca por número o cliente sin distinguir mayúsculas ni acentos y filtra por estado', () => {
     const requests = [request(), request({ id: 'request-b', request_number: 'SOL-2026-0002', customer_name: 'Carlos Ruiz', status: 'reviewing' })]
     expect(filterCatalogRequests(requests, 'maria gomez', 'all').map(value => value.id)).toEqual(['request-a'])

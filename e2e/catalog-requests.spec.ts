@@ -21,7 +21,23 @@ const requestItems: CatalogRequestItem[] = [
   { id: 'item-b', request_id: 'request-a', business_id: businessId, catalog_product_id: 'product-b', position: 2, product_name_snapshot: 'Topper personalizado', category_snapshot: 'Decoración', quantity: 1, unit_label_snapshot: 'servicio', default_portions_snapshot: null, public_price_mode_snapshot: 'contact', public_unit_price_snapshot: null, campaign_id_snapshot: null, campaign_name_snapshot: null, campaign_kind_snapshot: null, promotion_type_snapshot: null, promotion_badge_snapshot: null, base_unit_price_snapshot: null, promotional_unit_price_snapshot: null, created_at: '2026-10-24T18:30:00.000Z' },
 ]
 
-async function mockBackend(page: Page) {
+const promotionalRequestItems: CatalogRequestItem[] = [
+  {
+    ...requestItems[0], id: 'item-tres-leches', product_name_snapshot: 'Tres Leches', quantity: 1, unit_label_snapshot: 'pastel',
+    public_unit_price_snapshot: 637.5, campaign_id_snapshot: 'campaign-percentage', campaign_name_snapshot: 'Fin de semana dulce',
+    campaign_kind_snapshot: 'promotion', promotion_type_snapshot: 'percentage', promotion_badge_snapshot: '25% OFF',
+    base_unit_price_snapshot: 850, promotional_unit_price_snapshot: 637.5,
+  },
+  {
+    ...requestItems[0], id: 'item-cupcake', catalog_product_id: 'product-cupcake', position: 2,
+    product_name_snapshot: 'Cupcake individual — prueba 2x1', quantity: 1, unit_label_snapshot: 'unidad', default_portions_snapshot: null,
+    public_unit_price_snapshot: 120, campaign_id_snapshot: 'campaign-two-for-one', campaign_name_snapshot: 'Doble antojo',
+    campaign_kind_snapshot: 'promotion', promotion_type_snapshot: 'two_for_one', promotion_badge_snapshot: '2x1',
+    base_unit_price_snapshot: 120, promotional_unit_price_snapshot: 120,
+  },
+]
+
+async function mockBackend(page: Page, items: CatalogRequestItem[] = requestItems) {
   const requestsState = structuredClone(requests)
   let quoteSaveCalls = 0
   await page.route('**/auth/v1/**', async route => {
@@ -40,7 +56,7 @@ async function mockBackend(page: Page) {
   })
   await page.route('**/rest/v1/arpe_catalog_request_items*', async route => {
     const query = new URL(route.request().url()).searchParams
-    const rows = requestItems.filter(item => query.get('business_id') === `eq.${businessId}` && query.get('request_id')?.includes(item.request_id))
+    const rows = items.filter(item => query.get('business_id') === `eq.${businessId}` && query.get('request_id')?.includes(item.request_id))
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) })
   })
   await page.route('**/rest/v1/rpc/ejnexa_mark_catalog_request_reviewing', async route => {
@@ -102,6 +118,31 @@ test('inbox muestra snapshots, filtros y detalle sin overflow en móvil, Fold y 
     await expect(page.getByText('Precio pendiente', { exact: true })).toBeVisible()
     await expectNoHorizontalOverflow(page)
     if (width < 768) await page.getByRole('button', { name: 'Volver a solicitudes' }).click()
+  }
+})
+
+test('inbox muestra dos promociones históricas independientes sin descuento ficticio para 2x1', async ({ page }) => {
+  await mockBackend(page, promotionalRequestItems)
+  await openInbox(page)
+
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    if (width === 390) await page.getByRole('button', { name: /SOL-2026-0001/ }).click()
+    const tresLeches = page.locator('.request-product').filter({ has: page.getByText('Tres Leches', { exact: true }) })
+    const cupcake = page.locator('.request-product').filter({ has: page.getByText('Cupcake individual — prueba 2x1', { exact: true }) })
+    await expect(tresLeches).toContainText('Fin de semana dulce')
+    await expect(tresLeches.locator('.request-product-badge')).toHaveText('25% OFF')
+    await expect(tresLeches).toContainText('Oferta aplicada')
+    await expect(tresLeches).toContainText(/C\$\s?637,50/)
+    await expect(tresLeches).toContainText(/Antes C\$\s?850,00/)
+    await expect(tresLeches).not.toContainText('Doble antojo')
+    await expect(cupcake).toContainText('Doble antojo')
+    await expect(cupcake.locator('.request-product-badge')).toHaveText('2x1')
+    await expect(cupcake).toContainText('Compra 1 y recibe 2')
+    await expect(cupcake).toContainText(/C\$\s?120,00/)
+    await expect(cupcake).not.toContainText('Fin de semana dulce')
+    await expect(cupcake).not.toContainText(/Antes|50% OFF|C\$\s?60|Ahorras C\$\s?60/)
+    await expectNoHorizontalOverflow(page)
   }
 })
 

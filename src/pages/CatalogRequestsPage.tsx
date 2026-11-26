@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Archive, ArrowLeft, CalendarDays, Check, Clock3, Inbox, MessageCircle, Search, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import type { Business, CatalogRequest, CatalogRequestItem, CatalogRequestStatus } from '../lib/database.types'
-import { changeCatalogRequestStatus, catalogRequestStatuses, filterCatalogRequests, formatCatalogRequestDate, loadCatalogRequestInbox, prepareCatalogRequestQuote, type CatalogRequestAction, type CatalogRequestStatusFilter } from '../lib/catalog-requests'
+import { catalogRequestOfferNote, changeCatalogRequestStatus, catalogRequestStatuses, filterCatalogRequests, formatCatalogRequestDate, loadCatalogRequestInbox, prepareCatalogRequestQuote, type CatalogRequestAction, type CatalogRequestStatusFilter } from '../lib/catalog-requests'
 import { formatCurrency } from '../lib/quotes'
 import { Loading } from '../components/Feedback'
 import './catalog-requests.css'
@@ -20,6 +20,27 @@ function listSummary(items: { product_name_snapshot: string; quantity: number }[
 
 function requestActionLabel(action: CatalogRequestAction) {
   return action === 'declined' ? 'Rechazar' : 'Archivar'
+}
+
+function RequestProductCard({ item, business }: { item: CatalogRequestItem; business: Business }) {
+  const offerNote = catalogRequestOfferNote(item)
+  const hasPromotion = Boolean(item.campaign_name_snapshot || item.promotion_badge_snapshot || offerNote)
+  const hasPreviousPrice = (item.promotion_type_snapshot === 'percentage'
+    || item.promotion_type_snapshot === 'fixed_discount'
+    || item.promotion_type_snapshot === 'fixed_price')
+    && item.base_unit_price_snapshot !== null
+    && item.promotional_unit_price_snapshot !== null
+    && Number(item.base_unit_price_snapshot) !== Number(item.promotional_unit_price_snapshot)
+
+  return <article className="request-product">
+    <div className="request-product-title"><strong>{item.product_name_snapshot}</strong><span>{item.category_snapshot}</span></div>
+    <div className="request-product-meta"><span>{item.quantity} {item.unit_label_snapshot}</span>{item.default_portions_snapshot !== null && <span>{item.default_portions_snapshot} porciones</span>}<strong>{item.public_price_mode_snapshot === 'contact' || item.public_unit_price_snapshot === null ? 'Precio pendiente' : `${item.public_price_mode_snapshot === 'from' ? 'Desde ' : ''}${formatCurrency(Number(item.public_unit_price_snapshot), business)}`}</strong></div>
+    {hasPromotion && <div className="request-product-promotion">
+      <div className="request-product-promotion-head">{item.promotion_badge_snapshot && <span className="request-product-badge">{item.promotion_badge_snapshot}</span>}{item.campaign_name_snapshot && <span className="request-product-campaign">{item.campaign_name_snapshot}</span>}</div>
+      {offerNote && <span className="request-product-offer-note">{offerNote}</span>}
+      {hasPreviousPrice && <span className="request-product-base-price">Antes {formatCurrency(Number(item.base_unit_price_snapshot), business)}</span>}
+    </div>}
+  </article>
 }
 
 export function CatalogRequestsPage({ business }: { business: Business }) {
@@ -108,7 +129,7 @@ export function CatalogRequestsPage({ business }: { business: Business }) {
           <div className="request-detail-heading"><button className="request-back-button" type="button" onClick={() => setSelectedId(null)}><ArrowLeft size={17} /> Volver a solicitudes</button><span className={statusClass(selected.status)}>{statusByValue[selected.status]}</span><h2>{selected.request_number}</h2><p className="muted">Recibida {formatCatalogRequestDate(selected.submitted_at, { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</p></div>
           {actionError && <p className="request-action-error" role="alert">No pudimos actualizar el estado. Intenta nuevamente.</p>}
           <section className="request-detail-section"><h3>Cliente</h3><dl className="request-fields"><div><dt>Nombre</dt><dd>{selected.customer_name}</dd></div>{selected.customer_phone && <div><dt>Teléfono</dt><dd><a href={`tel:${selected.customer_phone}`}><MessageCircle size={14} /> {selected.customer_phone}</a></dd></div>}{selected.desired_date && <div><dt>Fecha deseada</dt><dd>{formatCatalogRequestDate(selected.desired_date, { dateStyle: 'long' })}</dd></div>}{selected.details.trim() && <div className="request-notes"><dt>Observaciones</dt><dd>{selected.details}</dd></div>}</dl></section>
-          <section className="request-detail-section"><h3>Productos solicitados <span>{selectedItems.length}</span></h3>{selectedItems.length === 0 ? <p className="muted">Esta solicitud no contiene productos.</p> : <div className="request-product-list">{selectedItems.map(item => <article className="request-product" key={item.id}><div className="request-product-title"><strong>{item.product_name_snapshot}</strong><span>{item.category_snapshot}</span></div><div className="request-product-meta"><span>{item.quantity} {item.unit_label_snapshot}</span>{item.default_portions_snapshot !== null && <span>{item.default_portions_snapshot} porciones</span>}<strong>{item.public_price_mode_snapshot === 'contact' || item.public_unit_price_snapshot === null ? 'Precio pendiente' : `${item.public_price_mode_snapshot === 'from' ? 'Desde ' : ''}${formatCurrency(Number(item.public_unit_price_snapshot), business)}`}</strong></div></article>)}</div>}</section>
+          <section className="request-detail-section"><h3>Productos solicitados <span>{selectedItems.length}</span></h3>{selectedItems.length === 0 ? <p className="muted">Esta solicitud no contiene productos.</p> : <div className="request-product-list">{selectedItems.map(item => <RequestProductCard key={item.id} item={item} business={business} />)}</div>}</section>
           {selected.status !== 'converted' && <p className="request-conversion-note">Preparar una cotización no cambia esta solicitud a “Convertida”. Esa vinculación se realizará cuando exista el flujo seguro para guardar y asociar la cotización.</p>}
           <div className="request-actions">
             {selected.status === 'new' && <button type="button" className="secondary-button" disabled={busy !== null} onClick={() => void updateStatus('reviewing')}><Check size={16} /> {busy === 'reviewing' ? 'Actualizando…' : 'Marcar en revisión'}</button>}

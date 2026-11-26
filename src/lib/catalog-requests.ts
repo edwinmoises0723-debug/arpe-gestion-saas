@@ -39,6 +39,18 @@ export function formatCatalogRequestDate(value: string | null, options: Intl.Dat
   return Number.isNaN(parsed.getTime()) ? null : new Intl.DateTimeFormat('es', options).format(parsed)
 }
 
+export function catalogRequestOfferNote(item: CatalogRequestItem) {
+  if (item.campaign_kind_snapshot === 'showcase') return 'Producto destacado'
+  switch (item.promotion_type_snapshot) {
+    case 'percentage': return 'Oferta aplicada'
+    case 'fixed_discount': return 'Descuento aplicado'
+    case 'fixed_price': return 'Precio especial'
+    case 'two_for_one': return 'Compra 1 y recibe 2'
+    case 'combo': return 'Combo'
+    default: return null
+  }
+}
+
 export async function listCatalogRequests(businessId: string) {
   const { data, error } = await client().from('arpe_catalog_requests')
     .select('*').eq('business_id', businessId).order('submitted_at', { ascending: false })
