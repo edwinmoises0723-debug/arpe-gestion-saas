@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Business } from '../lib/database.types'
 
@@ -22,10 +22,25 @@ describe('CampaignsPanel request states', () => {
 
     const { container } = render(<CampaignsPanel business={business} products={[]} />)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos completar esta acción.')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('No pudimos cargar tus promociones')
+    expect(alert).toHaveTextContent('La información no está disponible en este momento. Inténtalo nuevamente.')
+    expect(alert.querySelector('.campaign-recovery-icon')).toBeInTheDocument()
     expect(container.querySelector('.campaign-empty-state')).not.toBeInTheDocument()
     expect(screen.queryByText('Agrega primero al menos un producto')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeVisible()
+  })
+
+  it('retries the failed request and restores the empty state', async () => {
+    listCampaignsMock.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValueOnce([])
+
+    render(<CampaignsPanel business={business} products={[]} />)
+    await screen.findByRole('heading', { name: 'No pudimos cargar tus promociones' })
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+
+    expect(await screen.findByRole('heading', { name: 'Aún no has creado promociones' })).toBeVisible()
+    expect(listCampaignsMock).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('heading', { name: 'No pudimos cargar tus promociones' })).not.toBeInTheDocument()
   })
 
   it('shows the empty state after a successful request with no campaigns', async () => {

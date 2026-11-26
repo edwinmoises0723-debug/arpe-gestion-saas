@@ -6,6 +6,7 @@ import { archiveCatalogCampaign, campaignDraftFromRecord, campaignErrorMessage, 
 import { Loading, Notice } from './Feedback'
 import { CampaignPreview } from './CampaignPreview'
 import { CampaignWizard } from './CampaignWizard'
+import { CampaignRecoveryNotice } from './CampaignRecoveryNotice'
 import { formatCurrency } from '../lib/quotes'
 import './catalog-promotions.css'
 
@@ -124,7 +125,7 @@ export function CampaignsPanel({ business, products }: { business: Business; pro
     </div>
     {notice && <Notice>{notice}</Notice>}{error && <Notice error>{error}</Notice>}
     {loading ? <div className="campaign-loading-state"><Loading text={view === 'archived' ? 'Cargando campañas archivadas…' : 'Cargando tus promociones…'} /></div> : loadError
-      ? <div className="campaign-error-state"><Notice error>{loadError}</Notice><button type="button" className="secondary-button" onClick={() => void refresh()}><span aria-hidden="true">↻</span> Reintentar</button></div>
+      ? <CampaignRecoveryNotice className="campaign-error-state" title="No pudimos cargar tus promociones" description="La información no está disponible en este momento. Inténtalo nuevamente." actionLabel="Reintentar" onAction={() => void refresh()} />
       : campaigns.length === 0
       ? view === 'archived'
         ? <section className="campaign-empty-state" role="tabpanel" id="campaigns-list" aria-labelledby="campaigns-tab-archived"><span className="campaign-empty-icon"><Archive size={25} aria-hidden="true" /></span><h3>No tienes campañas archivadas.</h3><p>Las campañas que archives aparecerán aquí. Podrás restaurarlas o eliminarlas de forma segura.</p></section>

@@ -25,9 +25,11 @@
 .campaigns-heading h2{font-size:1.45rem}
 .campaigns-heading p{font-size:.9rem;line-height:1.55}
 .campaigns-heading>.primary{min-height:48px;padding-inline:18px;box-shadow:var(--shadow-sm)}
-.campaign-error-state{display:grid;justify-items:start;gap:10px;padding:18px;border:1px solid var(--color-danger);border-radius:16px;background:var(--color-danger-surface)}
-.campaign-error-state .notice{margin:0}
-.campaign-error-state .secondary-button{min-height:44px}
+.campaign-recovery-card{display:grid;grid-template-columns:40px minmax(0,1fr);align-items:start;gap:12px;padding:16px;border:1px solid var(--color-border);border-radius:16px;background:var(--color-surface);box-shadow:var(--shadow-sm)}
+.campaign-recovery-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--color-warning-surface);color:var(--color-warning)}
+.campaign-recovery-copy{min-width:0}.campaign-recovery-copy h3{margin:1px 0 4px;color:var(--color-text-primary);font-size:.96rem;line-height:1.35}.campaign-recovery-copy p{margin:0;color:var(--color-text-secondary);font-size:.79rem;line-height:1.55}
+.campaign-recovery-card>.primary{grid-column:2;justify-self:start;min-height:44px;padding:9px 17px;font-size:.78rem}
+.campaign-wizard-save-error{margin-top:14px}
 .campaign-loading-state{min-height:150px;display:grid;place-items:center}
 .campaign-empty-state{min-height:230px;gap:11px;padding:25px 22px;border-radius:18px;box-shadow:none}
 .campaign-empty-icon{width:58px;height:58px;border-radius:18px}

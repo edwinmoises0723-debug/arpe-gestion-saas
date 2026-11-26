@@ -8,6 +8,7 @@ import { Notice } from './Feedback'
 import { CampaignProductPicker } from './CampaignProductPicker'
 import { CampaignPreview } from './CampaignPreview'
 import { CampaignTypeSelector } from './CampaignTypeSelector'
+import { CampaignRecoveryNotice } from './CampaignRecoveryNotice'
 
 const stepLabels = ['Oferta', 'Productos', 'Detalles', 'Vigencia', 'Vista previa']
 
@@ -30,6 +31,7 @@ export function CampaignWizard({ business, products, campaign, onCancel, onSaved
   const [draft, setDraft] = useState<CampaignDraft>(() => campaign ? campaignDraftFromRecord(campaign) : emptyDraft())
   const [step, setStep] = useState(0)
   const [errors, setErrors] = useState<string[]>([])
+  const [saveError, setSaveError] = useState<{ active: boolean; message: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [publishConfirmation, setPublishConfirmation] = useState(false)
   const objectUrl = useMemo(() => draft.imageFile ? URL.createObjectURL(draft.imageFile) : null, [draft.imageFile])
@@ -39,11 +41,13 @@ export function CampaignWizard({ business, products, campaign, onCancel, onSaved
   function update<K extends keyof CampaignDraft>(key: K, value: CampaignDraft[K]) {
     setDraft(current => ({ ...current, [key]: value }))
     setErrors([])
+    setSaveError(null)
   }
 
   function chooseType(type: CampaignOfferType) {
     setDraft(current => ({ ...current, offerType: type, value: current.offerType === type ? current.value : '', badgeText: current.offerType === type ? current.badgeText : '' }))
     setErrors([])
+    setSaveError(null)
   }
 
   function validateCurrentStep() {
@@ -86,11 +90,13 @@ export function CampaignWizard({ business, products, campaign, onCancel, onSaved
     const validation = validateCampaignDraft(draft, products)
     if (validation.length) {
       setErrors(validation)
+      setSaveError(null)
       setPublishConfirmation(false)
       return
     }
     setBusy(true)
     setErrors([])
+    setSaveError(null)
     try {
       const values = buildCampaignInput(draft, business.id, active)
       await saveCatalogCampaign({
@@ -105,7 +111,7 @@ export function CampaignWizard({ business, products, campaign, onCancel, onSaved
       setPublishConfirmation(false)
       onSaved(active ? 'La promoción quedó publicada.' : campaign ? 'Los cambios de la promoción quedaron guardados.' : 'El borrador quedó guardado. Puedes publicarlo cuando esté listo.')
     } catch (error) {
-      setErrors([campaignErrorMessage(error)])
+      setSaveError({ active, message: campaignErrorMessage(error) })
       setPublishConfirmation(false)
     } finally {
       setBusy(false)
@@ -120,6 +126,7 @@ export function CampaignWizard({ business, products, campaign, onCancel, onSaved
       validateCatalogImage(file)
       setDraft(current => ({ ...current, imageFile: file, removeImage: false }))
       setErrors([])
+      setSaveError(null)
     } catch (error) {
       setErrors([error instanceof Error ? error.message : campaignErrorMessage(error)])
     }
@@ -162,7 +169,7 @@ export function CampaignWizard({ business, products, campaign, onCancel, onSaved
         <section className="campaign-detail-group campaign-presentation-group" aria-labelledby="campaign-presentation-heading"><h3 id="campaign-presentation-heading">Presentación</h3>
           <label>Badge o etiqueta <span className="campaign-optional">Opcional</span><input aria-label="Badge de promoción" maxLength={60} value={draft.badgeText} onChange={event => update('badgeText', event.target.value)} placeholder={defaultCampaignBadge(draft.offerType, draft.value)} /><small>Ejemplo: {defaultCampaignBadge(draft.offerType, draft.value)}. Puedes cambiarlo.</small></label>
           <label className="campaign-toggle"><input type="checkbox" checked={draft.featured} onChange={event => update('featured', event.target.checked)} /><span><strong>Mostrar como destacado</strong><small>Puede tener mayor visibilidad cuando configures la zona destacada del catálogo.</small></span></label>
-          <div className="campaign-image-field"><div className="campaign-image-copy"><span className="campaign-image-icon"><ImagePlus size={18} aria-hidden="true" /></span><div><strong>Imagen de campaña</strong><small>Opcional · PNG, JPG o WebP · máximo 5 MB</small></div></div>{previewImage ? <img className="campaign-image-preview" src={previewImage} alt="Vista previa de la imagen de campaña" /> : <div className="campaign-image-placeholder"><ImagePlus size={20} aria-hidden="true" /><span>Agrega una imagen para destacar esta oferta</span></div>}<div className="campaign-image-actions"><label className="secondary-button catalog-file-button"><ImagePlus size={16} aria-hidden="true" />{previewImage ? 'Cambiar imagen' : 'Subir imagen'}<input aria-label="Subir imagen de campaña" type="file" accept="image/png,image/jpeg,image/webp" onChange={chooseImage} /></label>{previewImage && <button type="button" className="text-button" onClick={() => { setDraft(current => ({ ...current, imageFile: null, imagePath: null, removeImage: true })); setErrors([]) }}><X size={16} aria-hidden="true" /> Quitar imagen</button>}</div></div>
+          <div className="campaign-image-field"><div className="campaign-image-copy"><span className="campaign-image-icon"><ImagePlus size={18} aria-hidden="true" /></span><div><strong>Imagen de campaña</strong><small>Opcional · PNG, JPG o WebP · máximo 5 MB</small></div></div>{previewImage ? <img className="campaign-image-preview" src={previewImage} alt="Vista previa de la imagen de campaña" /> : <div className="campaign-image-placeholder"><ImagePlus size={20} aria-hidden="true" /><span>Agrega una imagen para destacar esta oferta</span></div>}<div className="campaign-image-actions"><label className="secondary-button catalog-file-button"><ImagePlus size={16} aria-hidden="true" />{previewImage ? 'Cambiar imagen' : 'Subir imagen'}<input aria-label="Subir imagen de campaña" type="file" accept="image/png,image/jpeg,image/webp" onChange={chooseImage} /></label>{previewImage && <button type="button" className="text-button" onClick={() => { setDraft(current => ({ ...current, imageFile: null, imagePath: null, removeImage: true })); setErrors([]); setSaveError(null) }}><X size={16} aria-hidden="true" /> Quitar imagen</button>}</div></div>
         </section>
       </fieldset>}
       {step === 3 && <div className="campaign-schedule-fields">
@@ -175,6 +182,7 @@ export function CampaignWizard({ business, products, campaign, onCancel, onSaved
     </div>
 
     {errors.length > 0 && <div className="campaign-wizard-errors" role="alert">{errors.map(error => <Notice key={error} error>{error}</Notice>)}</div>}
+    {saveError && <CampaignRecoveryNotice className="campaign-wizard-save-error" title={saveError.active ? 'No pudimos publicar la promoción' : 'No pudimos guardar la promoción'} description={saveError.message} actionLabel="Intentar de nuevo" onAction={() => void save(saveError.active)} busy={busy} />}
     <div className="campaign-wizard-actions">
       <button type="button" className="secondary-button" disabled={busy} onClick={() => step === 0 ? onCancel() : setStep(current => Math.max(0, current - 1))}>{step === 0 ? 'Cancelar' : 'Atrás'}</button>
       {step < 4 ? <button type="button" className="primary" disabled={busy || (step === 1 && !products.length)} onClick={continueStep}>Continuar <ArrowRight size={17} /></button> : <div className="campaign-final-actions">

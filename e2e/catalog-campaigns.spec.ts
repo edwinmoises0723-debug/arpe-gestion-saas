@@ -273,7 +273,7 @@ test('shows a friendly message when atomic publication is rejected by no-stackin
   await page.getByRole('button', { name: 'Continuar' }).click()
   await page.getByRole('button', { name: 'Publicar promoción' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Publicar promoción' }).click()
-  await expect(page.locator('.campaign-wizard-errors')).toContainText('Uno de los productos ya tiene una promoción activa')
+  await expect(page.locator('.campaign-wizard-save-error')).toContainText('Uno de los productos ya tiene una promoción activa')
   expect(backend.campaignRpcCalls).toHaveLength(1)
   expect(backend.campaigns).toEqual([])
   expect(backend.links).toEqual([])
